@@ -8,7 +8,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.4"
+version = "0.1.5"
 edition = "2024"
 rust-version = "1.85"
 license = "MIT OR Apache-2.0"
@@ -16,15 +16,15 @@ authors = ["A.Sevis"]
 repository = "https://github.com/LightningOrg/lightning"
 
 [workspace.dependencies]
-lightning = { path = "crates/lightning", version = "0.1.4" }
-lightning-core = { path = "crates/lightning-core", version = "0.1.4" }
-lightning-macros = { path = "crates/lightning-macros", version = "0.1.4" }
+lightning = { path = "crates/lightning", version = "0.1.5" }
+lightning-core = { path = "crates/lightning-core", version = "0.1.5" }
+lightning-macros = { path = "crates/lightning-macros", version = "0.1.5" }
 
 twilight-gateway = "0.18"
 twilight-http = "0.18"
 twilight-model = "0.18"
 
-songbird = { version = "0.6", default-features = false, features = ["builtin-queue", "driver", "gateway", "rustls", "tungstenite"] }
+songbird = { version = "0.6", default-features = false, features = ["builtin-queue", "driver", "gateway", "receive", "rustls", "tungstenite"] }
 
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "sync", "time"] }
 serde = { version = "1", features = ["derive"] }

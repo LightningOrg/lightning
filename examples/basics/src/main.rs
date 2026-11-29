@@ -1,6 +1,6 @@
 //! Complete Lightning example:
 //! slash + prefix commands, typed arguments, state, middleware, buttons, select
-//! menus, events and voice channels (join, play audio, text chat and moderation).
+//! menus, events and voice channels (join, play, receive, text chat and moderation).
 //!
 //! Run it with:
 //!
@@ -12,6 +12,7 @@
 //! Remember to enable the `MESSAGE_CONTENT` intent in the developer portal if
 //! you want to use prefix commands (`!ping`).
 
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
@@ -66,6 +67,15 @@ struct MoveTarget {
     user: Id<UserMarker>,
     /// Voice channel to move them to
     channel: Id<ChannelMarker>,
+}
+
+/// Arguments for the volume command.
+#[derive(CommandArgs)]
+struct Volume {
+    /// Member to adjust
+    user: Id<UserMarker>,
+    /// Gain from 0.0 (mute) to 2.0 (200%)
+    gain: f32,
 }
 
 /// Replies with pong and the name of whoever asked.
@@ -319,6 +329,59 @@ async fn mute(ctx: Context, voice: Voice, args: Args<Target>) -> Result<Reply> {
     voice.server_mute(ctx.guild_id()?, args.user, true).await?;
 
     Ok(Reply::text(format!("Muted <@{}>.", args.user.get())))
+}
+
+/// Captures 10 seconds of voice and reports who spoke.
+#[command(guild_only)]
+async fn listen(ctx: Context, voice: Voice) -> Result<Reply> {
+    let guild = ctx.guild_id()?;
+    if !voice.is_connected(guild).await {
+        return Ok(Reply::text("Join a voice channel first.").ephemeral());
+    }
+
+    let mut segments = voice.subscribe_segments();
+    ctx.defer().await?;
+
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let mut speakers = HashSet::new();
+    let mut count = 0_usize;
+    let mut heard = Duration::ZERO;
+
+    loop {
+        tokio::select! {
+            () = tokio::time::sleep_until(deadline) => break,
+            result = segments.recv() => {
+                match result {
+                    Ok(segment) if segment.guild_id == guild => {
+                        speakers.insert(segment.user_id);
+                        count += 1;
+                        heard += segment.duration();
+                    }
+                    Ok(_) => {}
+                    Err(_) => break,
+                }
+            }
+        }
+    }
+
+    Ok(Reply::text(format!(
+        "Heard **{count}** segment(s) from **{}** speaker(s), {:.1}s of audio.",
+        speakers.len(),
+        heard.as_secs_f32()
+    )))
+}
+
+/// Sets how loud the bot hears a member (0.0 - 2.0).
+#[command(guild_only)]
+async fn volume(voice: Voice, args: Args<Volume>) -> Reply {
+    voice.set_user_volume(args.user, args.gain);
+
+    Reply::text(format!(
+        "Gain for <@{}> is now **{:.2}**.",
+        args.user.get(),
+        voice.user_volume(args.user)
+    ))
+    .ephemeral()
 }
 
 /// Runs when someone joins the server.

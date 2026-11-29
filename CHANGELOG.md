@@ -4,6 +4,27 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.1.5] - 2026-11-29
+
+Receiving voice, per-user volume and a transcription hook.
+
+### Added
+
+- `Voice::subscribe()` streams `VoiceFrame`s: 20 ms chunks of 16 kHz mono PCM
+  from every connected guild.
+- Per-user volume with `set_user_volume`, `user_volume` and `clear_user_volume`
+  (`0.0`–`2.0`), applied to frames, segments and transcripts.
+- `Voice::subscribe_segments()` yields `VoiceSegment`s cut by an energy VAD,
+  tunable with `set_segmenter_config(SegmenterConfig)`.
+- `Transcriber` trait and `Voice::transcribe_with()` for pluggable
+  speech-to-text providers; `Transcript` carries the guild, user and text.
+- Example bot: `/listen` (10 seconds of utterances) and `/volume`.
+- `tokio` is re-exported for subscription types.
+
+### Changed
+
+- songbird is built with the `receive` feature and decodes to 16 kHz mono.
+
 ## [0.1.4] - 2026-11-20
 
 First-class select menus.

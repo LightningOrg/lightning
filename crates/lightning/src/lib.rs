@@ -123,11 +123,14 @@ mod convert;
 mod events;
 mod responder;
 mod runtime;
+mod voice_audio;
 mod voice_states;
 
 pub use bot::Lightning;
 pub use events::{ComponentHandler, EventContext, EventHandler};
-pub use voice::{Voice, VoiceConnection};
+pub use voice::{
+    SegmenterConfig, Transcriber, Transcript, Voice, VoiceConnection, VoiceFrame, VoiceSegment,
+};
 pub use voice_states::VoiceStates;
 
 pub use lightning_core::{
@@ -176,6 +179,8 @@ pub use twilight_model::id::Id;
 /// Gateway events.
 pub use twilight_gateway::Event;
 
+/// Re-export of Tokio, used by the runtime and by voice subscriptions.
+pub use tokio;
 /// Re-export of the Gateway (shards, events…).
 pub use twilight_gateway;
 /// Re-export of the HTTP client, in case you need the API directly.
@@ -187,8 +192,9 @@ pub mod prelude {
     pub use crate::{
         ActionRow, Args, AutocompleteChoice, Button, ButtonStyle, ChoiceValue, Command,
         CommandArgs, CommandKind, Context, Cooldown, Embed, Error, Focused, Lightning, Middleware,
-        Modal, Next, OptionKind, Reply, Result, SelectKind, SelectMenu, SelectValue, Selected,
-        State, Subcommand, UserId, Values, Voice, VoiceConnection, VoiceStates,
+        Modal, Next, OptionKind, Reply, Result, SegmenterConfig, SelectKind, SelectMenu,
+        SelectValue, Selected, State, Subcommand, Transcriber, Transcript, UserId, Values, Voice,
+        VoiceConnection, VoiceFrame, VoiceSegment, VoiceStates,
     };
     pub use crate::{autocomplete, command, component, event, subcommand};
 }

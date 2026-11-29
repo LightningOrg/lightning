@@ -234,6 +234,28 @@ every entry with `FromToken`, the same trait behind the prefix parser. That is
 why `Selected<Id<UserMarker>>` works without one type per select kind. Replies
 use response type 7 (update message), which is what a selection expects.
 
+### 11. Receiving voice is a pipeline
+
+Songbird's `receive` feature decodes every SSRC in the call into 20 ms PCM
+chunks and emits `VoiceTick`. Lightning turns that into a small pipeline:
+
+1. `SpeakingStateUpdate` maps SSRCs to user ids (Discord includes the user id
+   there; RTP packets only carry the SSRC).
+2. Each tick is filtered to decoded audio, mapped to a user, and passed through
+   the per-user gain.
+3. The result is published as a `VoiceFrame` and fed to an energy VAD that
+   emits `VoiceSegment`s on silence.
+4. An optional `Transcriber` consumes segments and produces `Transcript`s.
+
+Decoding is fixed to 16 kHz mono, the usual input for speech-to-text and cheaper
+than 48 kHz stereo. The framework deliberately does not bundle a model: it owns
+the audio path and the provider is a trait, so local Whisper, Deepgram, OpenAI
+and friends are interchangeable.
+
+The handlers live on the same `Call` as playback, so receiving adds no gateway
+connection of its own. Per-user volume only changes what the bot hears; it does
+not travel back to Discord.
+
 ## The life of a response
 
 1. The handler returns `impl IntoReply` (`Reply`, `String`, `()`,
@@ -250,8 +272,8 @@ use response type 7 (update message), which is what a selection expects.
 - Subcommands: one group level, matching Discord's limit; a parent cannot mix
   its own options with subcommands.
 - Sharding: own shards, no `ShardManager` or coordinated queue.
-- Voice: receiving audio (voice transcription) is not implemented, only
-  playback and moderation; audio requires `cmake` to build libopus.
+- Voice: receiving and segmentation are implemented, but no speech model is
+  bundled (implement `Transcriber`); audio requires `cmake` to build libopus.
 - Select menus: supported in messages; `Modal` still builds only text inputs.
 - No guild cache: if you need members or roles, use HTTP or add
   `twilight-cache-inmemory` in your own layer.

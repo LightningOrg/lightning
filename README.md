@@ -20,7 +20,7 @@ async fn ping(ctx: Context) -> Reply {
 That's it. That command already answers both `/ping` and `!ping`, gets registered
 with Discord, and can be tested without a network connection.
 
-> **Status:** alpha (`0.1.4`). The API may change before `1.0`.
+> **Status:** alpha (`0.1.5`). The API may change before `1.0`.
 > Engine: [twilight](https://twilight.rs) `0.18`.
 
 ---
@@ -97,7 +97,7 @@ cargo run -p examples-basics
 On startup you'll see the banner:
 
 ```
-  Lightning v0.1.4
+  Lightning v0.1.5
   ─────────────────────────────────────
   Bot         Lightning#1234
   Servers     3
@@ -456,6 +456,9 @@ async fn join(ctx: Context, voice: Voice, states: VoiceStates, user: UserId) -> 
 | Play audio | `connection.play_file(path)`, `connection.play_input(input)` |
 | Stop / pause | `connection.stop()`, `connection.pause()`, `connection.resume()` |
 | Write in the channel chat | `voice.say(channel, "hello")` |
+| Receive audio | `voice.subscribe()` (frames), `voice.subscribe_segments()` (utterances) |
+| Per-user gain | `voice.set_user_volume(user, gain)` |
+| Transcribe | implement `Transcriber` + `voice.transcribe_with(...)` |
 | Move / disconnect / mute / deafen | `voice.move_to(...)`, `voice.disconnect(...)`, `voice.server_mute(...)`, `voice.server_deafen(...)` |
 | Suppress (stage channels) | `voice.suppress(guild, user, channel)` |
 
@@ -471,6 +474,63 @@ The cache is seeded from `GuildCreate` and kept up to date with every
 
 `VoiceStateUpdate` handlers need the `GUILD_VOICE_STATES` intent, which is part
 of Lightning's defaults. If you call `.intents(...)`, remember to include it.
+
+### Listening and transcription
+
+While connected, Lightning decodes every speaker to **16 kHz mono PCM** in 20 ms
+frames. Subscribe to raw audio or to utterances cut by an energy VAD:
+
+```rust
+let mut frames = voice.subscribe();
+while let Ok(frame) = frames.recv().await {
+    // frame.user_id, frame.samples: Vec<i16>, frame.sample_rate, frame.channels
+}
+
+let mut segments = voice.subscribe_segments();
+while let Ok(segment) = segments.recv().await {
+    // segment.samples is a finished utterance, ready for speech-to-text
+}
+```
+
+Both streams include every guild the bot is connected to; filter by `guild_id`
+if you only care about one. Run the loops in a spawned task: they end when the
+receiver is dropped.
+
+Per-user volume applies to **what the bot hears** (frames, segments and
+transcripts), not to other members' clients:
+
+```rust
+voice.set_user_volume(user_id, 0.5); // 0.0 = mute, 1.0 = normal, 2.0 = 200 %
+voice.user_volume(user_id);         // 0.5
+```
+
+To transcribe, implement `Transcriber` and let Lightning run it over the
+segment stream. No model is bundled: plug local Whisper, Deepgram, OpenAI, etc.
+
+```rust
+struct Provider;
+
+#[lightning::async_trait]
+impl Transcriber for Provider {
+    async fn transcribe(&self, segment: &VoiceSegment) -> Result<Option<String>> {
+        // send segment.samples (16 kHz mono i16) to your provider
+        Ok(Some("hello".into()))
+    }
+}
+
+let mut transcripts = voice.transcribe_with(Arc::new(Provider));
+while let Ok(transcript) = transcripts.recv().await {
+    println!("{}: {}", transcript.user_id, transcript.text);
+}
+```
+
+Tune the detector with `voice.set_segmenter_config(SegmenterConfig { .. })`
+(silence, minimum speech, maximum segment, padding and normalised RMS
+threshold).
+
+> **CPU:** receiving decodes every speaker's Opus stream while the bot is
+> connected. It is the main cost of voice; if you only play music, keep it in
+> mind.
 
 ### Sharding
 
@@ -583,7 +643,7 @@ cargo run -p examples-basics
 - [x] Typed autocomplete (`#[autocomplete]`).
 - [x] Subcommands and groups (`#[subcommand]`).
 - [x] First-class select menus.
-- [ ] Receiving voice (transcription) and per-user volume.
+- [x] Receiving voice (transcription) and per-user volume.
 - [ ] Sharding through `ShardManager` and `twilight-gateway-queue` (today: own shards).
 - [ ] `lightning dev` with hot reload.
 - [ ] Publishing to crates.io.

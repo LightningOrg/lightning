@@ -1,5 +1,5 @@
-//! Voice channels: join, leave, play audio, talk in the channel chat and
-//! moderate members.
+//! Voice channels: join, leave, play audio, talk in the channel chat,
+//! moderate members and receive (or transcribe) what others say.
 //!
 //! ```no_run
 //! use lightning::prelude::*;
@@ -17,6 +17,11 @@
 //!     Ok(Reply::text(format!("connected to <#{channel}>")))
 //! }
 //! ```
+//!
+//! While connected, every speaker is decoded to 16 kHz mono PCM. Use
+//! [`Voice::subscribe`] for raw [`VoiceFrame`]s, [`Voice::subscribe_segments`]
+//! for utterances, or implement [`Transcriber`] and call
+//! [`Voice::transcribe_with`] to get [`Transcript`]s.
 //!
 //! Audio is powered by [songbird](https://github.com/serenity-rs/songbird), but
 //! you do not need to know that: Lightning owns the gateway connection, the
@@ -36,7 +41,7 @@ pub use songbird::input::Input;
 use songbird::shards::{Shard as VoiceShard, VoiceUpdate};
 pub use songbird::tracks::TrackHandle;
 use songbird::{Call, Config};
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, broadcast};
 use tracing::warn;
 use twilight_gateway::MessageSender;
 use twilight_http::Client;
@@ -46,6 +51,8 @@ use twilight_model::id::Id;
 use twilight_model::id::marker::{ChannelMarker, GuildMarker, UserMarker};
 use twilight_model::voice::VoiceState;
 
+use crate::voice_audio::AudioHub;
+pub use crate::voice_audio::{SegmenterConfig, Transcriber, Transcript, VoiceFrame, VoiceSegment};
 use crate::voice_states::VoiceStates;
 
 /// Handle to Lightning's voice subsystem.
@@ -65,6 +72,7 @@ struct Inner {
     senders: Arc<RwLock<HashMap<u32, MessageSender>>>,
     shard_total: u32,
     user_id: OnceLock<Id<UserMarker>>,
+    audio: Arc<AudioHub>,
 }
 
 impl Voice {
@@ -74,12 +82,20 @@ impl Voice {
                 http,
                 // One shared disposal thread for every call, instead of one per
                 // guild: `Config` is cloned, and the thread handle is shared.
-                config: Config::default().disposer(songbird::driver::DisposalThread::run()),
+                config: Config::default()
+                    .disposer(songbird::driver::DisposalThread::run())
+                    .decode_mode(songbird::driver::DecodeMode::Decode(
+                        songbird::driver::DecodeConfig::new(
+                            songbird::driver::Channels::Mono,
+                            songbird::driver::SampleRate::Hz16000,
+                        ),
+                    )),
                 states,
                 calls: DashMap::new(),
                 senders: Arc::new(RwLock::new(HashMap::new())),
                 shard_total,
                 user_id: OnceLock::new(),
+                audio: Arc::new(AudioHub::new()),
             }),
         }
     }
@@ -102,6 +118,68 @@ impl Voice {
     /// Amount of users connected to a voice channel.
     pub fn count(&self, channel_id: Id<ChannelMarker>) -> usize {
         self.inner.states.count(channel_id)
+    }
+
+    /// Subscribes to decoded audio frames (20 ms each) from every guild.
+    ///
+    /// Receiving is enabled while the bot is connected and decodes to 16 kHz
+    /// mono PCM. Slow receivers can lag; `recv` will then report
+    /// `broadcast::error::RecvError::Lagged`.
+    pub fn subscribe(&self) -> broadcast::Receiver<VoiceFrame> {
+        self.inner.audio.subscribe()
+    }
+
+    /// Subscribes to utterances cut by the voice activity detector.
+    ///
+    /// Segments are mono PCM at the decoder rate (16 kHz), ready for a
+    /// speech-to-text provider. Tune the VAD with
+    /// [`set_segmenter_config`](Self::set_segmenter_config).
+    pub fn subscribe_segments(&self) -> broadcast::Receiver<VoiceSegment> {
+        self.inner.audio.subscribe_segments()
+    }
+
+    /// Sets how loud the bot hears a user (`0.0` = mute, `1.0` = normal,
+    /// `2.0` = 200 %).
+    ///
+    /// This only changes the frames, segments and transcripts the bot receives;
+    /// it does not affect other members' clients.
+    pub fn set_user_volume(&self, user_id: Id<UserMarker>, gain: f32) {
+        self.inner.audio.set_volume(user_id, gain);
+    }
+
+    /// Current gain for a user (`1.0` by default).
+    pub fn user_volume(&self, user_id: Id<UserMarker>) -> f32 {
+        self.inner.audio.volume(user_id)
+    }
+
+    /// Restores a user's gain to `1.0`.
+    pub fn clear_user_volume(&self, user_id: Id<UserMarker>) {
+        self.inner.audio.clear_volume(user_id);
+    }
+
+    /// Replaces the utterance detector thresholds.
+    pub fn set_segmenter_config(&self, config: SegmenterConfig) {
+        self.inner.audio.set_segmenter_config(config);
+    }
+
+    /// Runs a speech-to-text provider over the utterance stream.
+    ///
+    /// Returns a receiver of transcripts. Segments from every connected guild
+    /// are transcribed; filter by [`Transcript::guild_id`] if you only care
+    /// about one. The background task stops when the receiver is dropped, and
+    /// requires a Tokio runtime.
+    pub fn transcribe_with(
+        &self,
+        transcriber: Arc<dyn Transcriber>,
+    ) -> broadcast::Receiver<Transcript> {
+        let segments = self.inner.audio.subscribe_segments();
+        let (sender, receiver) = broadcast::channel(64);
+        tokio::spawn(crate::voice_audio::run_transcriber(
+            transcriber,
+            segments,
+            sender,
+        ));
+        receiver
     }
 
     /// Joins a voice channel and waits until Discord hands over the voice
@@ -146,6 +224,8 @@ impl Voice {
     ///
     /// Fails if the gateway request could not be sent.
     pub async fn leave(&self, guild_id: Id<GuildMarker>) -> Result<()> {
+        self.inner.audio.forget_guild(guild_id);
+
         let Some((_, call)) = self.inner.calls.remove(&guild_id) else {
             return Ok(());
         };
@@ -355,12 +435,15 @@ impl Voice {
                     shard_total: self.inner.shard_total,
                 }));
 
-                Arc::new(Mutex::new(Call::from_config(
+                let mut call = Call::from_config(
                     voice_guild(guild_id),
                     shard,
                     voice_user(user_id),
                     self.inner.config.clone(),
-                )))
+                );
+                crate::voice_audio::attach(&mut call, guild_id, Arc::clone(&self.inner.audio));
+
+                Arc::new(Mutex::new(call))
             })
             .clone()
     }
@@ -388,6 +471,9 @@ impl Voice {
         let Some(guild_id) = state.guild_id else {
             return;
         };
+        if state.channel_id.is_none() {
+            self.inner.audio.forget_guild(guild_id);
+        }
         let Some(call) = self
             .inner
             .calls
