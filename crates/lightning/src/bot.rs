@@ -1,12 +1,15 @@
 //! The bot builder and the runtime bootstrap.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use lightning_core::command::Command;
 use lightning_core::{AutocompleteHandler, Error, Middleware, Result, StateMap, Subcommand};
+use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 use tracing::{info, warn};
-use twilight_gateway::Intents;
+use twilight_gateway::{ConfigBuilder, Intents, Shard, bucket};
+use twilight_gateway_queue::{InMemoryQueue, Queue};
 use twilight_http::Client;
 use twilight_model::id::Id;
 use twilight_model::id::marker::GuildMarker;
@@ -36,6 +39,7 @@ pub struct Lightning {
     subcommands: Vec<Subcommand>,
     guild_id: Option<Id<GuildMarker>>,
     shards: Option<u32>,
+    queue: Option<Arc<dyn Queue + Send + Sync>>,
     register: bool,
 }
 
@@ -61,6 +65,7 @@ impl Lightning {
             subcommands: Vec::new(),
             guild_id: None,
             shards: None,
+            queue: None,
             register: true,
         }
     }
@@ -150,6 +155,35 @@ impl Lightning {
         self
     }
 
+    /// Uses a custom gateway queue to pace shard identifies.
+    ///
+    /// By default Lightning builds an [`InMemoryQueue`] from Discord's
+    /// `session_start_limit`. Every shard shares that queue, so startup respects
+    /// `max_concurrency` and the daily session limit instead of identifying all
+    /// shards at once.
+    ///
+    /// Pass your own [`Queue`] to coordinate identifies across processes.
+    ///
+    /// # Example
+    ///
+    /// ```no_run
+    /// use std::time::Duration;
+    ///
+    /// use lightning::prelude::*;
+    /// use lightning::twilight_gateway_queue::InMemoryQueue;
+    ///
+    /// let queue = InMemoryQueue::new(1, 1_000, Duration::from_secs(3_600), 1_000);
+    /// let bot = Lightning::new().queue(queue);
+    /// # let _ = bot;
+    /// ```
+    pub fn queue<Q>(mut self, queue: Q) -> Self
+    where
+        Q: Queue + Send + Sync + 'static,
+    {
+        self.queue = Some(Arc::new(queue));
+        self
+    }
+
     /// Disables automatic slash command registration.
     pub fn skip_registration(mut self) -> Self {
         self.register = false;
@@ -212,19 +246,30 @@ impl Lightning {
             .copied()
             .collect();
 
-        let shard_total = match self.shards {
-            Some(count) => count,
-            None => http
-                .gateway()
-                .authed()
-                .await
-                .map_err(|error| Error::Transport(error.to_string()))?
-                .model()
-                .await
-                .map_err(|error| Error::Transport(error.to_string()))?
-                .shards
-                .max(1),
-        };
+        let info = http
+            .gateway()
+            .authed()
+            .await
+            .map_err(|error| Error::Transport(error.to_string()))?
+            .model()
+            .await
+            .map_err(|error| Error::Transport(error.to_string()))?;
+
+        let shard_total = self.shards.unwrap_or(info.shards.max(1));
+
+        let limit = info.session_start_limit;
+        let session_total = limit.total.max(1);
+        let queue = ShardQueue(match self.queue {
+            Some(queue) => queue,
+            None => Arc::new(InMemoryQueue::new(
+                limit.max_concurrency.max(1),
+                limit.remaining.min(session_total),
+                Duration::from_millis(limit.reset_after),
+                session_total,
+            )),
+        });
+
+        let config = ConfigBuilder::new(token, intents).queue(queue).build();
 
         let voice = Voice::new(Arc::clone(&http), VoiceStates::new(), shard_total);
 
@@ -257,12 +302,13 @@ impl Lightning {
 
         let mut tasks: Vec<JoinHandle<()>> = Vec::with_capacity(shard_total as usize);
 
-        for shard_id in 0..shard_total {
+        for shard_id in bucket(0, 1, shard_total) {
             let runtime = Arc::clone(&runtime);
-            let token = token.clone();
+            let number = shard_id.number();
+            let shard = Shard::with_config(shard_id, config.clone());
 
             tasks.push(tokio::spawn(async move {
-                run_shard(runtime, token, intents, shard_id, shard_total).await;
+                run_shard(runtime, shard, number).await;
             }));
         }
 
@@ -303,4 +349,56 @@ where
         .expect("failed to create the Tokio runtime");
 
     runtime.block_on(future);
+}
+
+/// Cloneable wrapper so every shard can share a single queue.
+///
+/// `Config<Q>` needs a concrete `Q`, while the builder accepts any [`Queue`].
+/// This newtype bridges both without knowing which queue the user picked.
+#[derive(Clone)]
+struct ShardQueue(Arc<dyn Queue + Send + Sync>);
+
+impl Queue for ShardQueue {
+    fn enqueue(&self, id: u32) -> oneshot::Receiver<()> {
+        self.0.enqueue(id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use tokio::sync::oneshot;
+    use twilight_gateway_queue::Queue;
+
+    use super::ShardQueue;
+
+    struct CountingQueue {
+        calls: Arc<AtomicUsize>,
+    }
+
+    impl Queue for CountingQueue {
+        fn enqueue(&self, id: u32) -> oneshot::Receiver<()> {
+            self.calls.fetch_add(id as usize, Ordering::SeqCst);
+            let (sender, receiver) = oneshot::channel();
+            let _ = sender.send(());
+
+            receiver
+        }
+    }
+
+    #[tokio::test]
+    async fn shard_queue_forwards_to_the_inner_queue() {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let queue = ShardQueue(Arc::new(CountingQueue {
+            calls: Arc::clone(&calls),
+        }));
+
+        queue
+            .enqueue(3)
+            .await
+            .expect("the inner queue should release the shard");
+        assert_eq!(calls.load(Ordering::SeqCst), 3);
+    }
 }

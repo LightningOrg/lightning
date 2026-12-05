@@ -744,7 +744,7 @@ dependencies = [
 
 [[package]]
 name = "examples-basics"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "lightning",
  "tokio",
@@ -1835,7 +1835,7 @@ dependencies = [
 
 [[package]]
 name = "lightning"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "async-trait",
  "dashmap",
@@ -1850,13 +1850,14 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "twilight-gateway 0.18.0",
+ "twilight-gateway-queue 0.18.0",
  "twilight-http",
  "twilight-model 0.18.0",
 ]
 
 [[package]]
 name = "lightning-core"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "async-trait",
  "dashmap",
@@ -1869,7 +1870,7 @@ dependencies = [
 
 [[package]]
 name = "lightning-macros"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "proc-macro2",
  "quote",

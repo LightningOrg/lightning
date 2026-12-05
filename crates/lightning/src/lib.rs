@@ -183,6 +183,8 @@ pub use twilight_gateway::Event;
 pub use tokio;
 /// Re-export of the Gateway (shards, events…).
 pub use twilight_gateway;
+/// Re-export of the gateway queue used to pace shard identifies.
+pub use twilight_gateway_queue;
 /// Re-export of the HTTP client, in case you need the API directly.
 pub use twilight_http::Client;
 

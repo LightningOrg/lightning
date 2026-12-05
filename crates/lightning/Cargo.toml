@@ -13,6 +13,7 @@ lightning-core.workspace = true
 lightning-macros.workspace = true
 
 twilight-gateway.workspace = true
+twilight-gateway-queue.workspace = true
 twilight-http.workspace = true
 twilight-model.workspace = true
 

@@ -4,6 +4,29 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.1.6] - 2026-12-05
+
+Queue-backed sharding.
+
+### Added
+
+- `Lightning::queue(...)` accepts any `twilight-gateway-queue::Queue`; every
+  shard shares it, so identifies respect `max_concurrency` and the daily
+  `session_start_limit`.
+- `twilight-gateway-queue` is re-exported.
+
+### Changed
+
+- Shards are built from a shared `Config` with `twilight_gateway::bucket` and
+  `Shard::with_config`, replacing the loop that identified every shard at once.
+- The default queue is an `InMemoryQueue` built from `/gateway/bot`'s
+  `session_start_limit`.
+
+### Note
+
+- Twilight 0.17 removed `ShardManager`; the shared queue plus per-shard tasks is
+  its supported replacement.
+
 ## [0.1.5] - 2026-11-29
 
 Receiving voice, per-user volume and a transcription hook.

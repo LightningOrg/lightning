@@ -33,7 +33,7 @@ here to work on the code, start here.
 ## The journey of an event
 
 ```
-        Gateway (twilight-gateway, one Shard per task)
+        Gateway (twilight-gateway, queue-backed Shards, one task each)
                                 │  Event
                                 ▼
                      Runtime::dispatch
@@ -256,6 +256,21 @@ The handlers live on the same `Call` as playback, so receiving adds no gateway
 connection of its own. Per-user volume only changes what the bot hears; it does
 not travel back to Discord.
 
+### 12. Shards share one queue
+
+Twilight removed `ShardManager` in 0.17. The supported replacement is a `Queue`
+that gates every IDENTIFY: a shard asks the queue for permission and waits for
+its turn, while resume and heartbeats stay inside the shard.
+
+Lightning builds one `InMemoryQueue` from `/gateway/bot`'s
+`session_start_limit` (concurrency, remaining starts and reset window) and puts
+it behind a small `ShardQueue` newtype so every `Config` clone shares the same
+queue. Shards are created with `twilight_gateway::bucket` and
+`Shard::with_config`, one task each. The result is the old manager behaviour
+without a manager: Discord's identify rate limit is respected, a custom queue
+can coordinate several processes, and the dispatcher still owns one `Shard` per
+task.
+
 ## The life of a response
 
 1. The handler returns `impl IntoReply` (`Reply`, `String`, `()`,
@@ -271,7 +286,8 @@ not travel back to Discord.
 
 - Subcommands: one group level, matching Discord's limit; a parent cannot mix
   its own options with subcommands.
-- Sharding: own shards, no `ShardManager` or coordinated queue.
+- Sharding: one process runs every shard; the default queue is in-memory.
+  Cross-process coordination needs a custom `Queue`.
 - Voice: receiving and segmentation are implemented, but no speech model is
   bundled (implement `Transcriber`); audio requires `cmake` to build libopus.
 - Select menus: supported in messages; `Modal` still builds only text inputs.

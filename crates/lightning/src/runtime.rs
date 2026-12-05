@@ -10,8 +10,8 @@ use lightning_core::{
 };
 use serde_json::Map;
 use tracing::{debug, info, warn};
-use twilight_gateway::EventTypeFlags;
-use twilight_gateway::{Event, Intents, Shard, ShardId, StreamExt};
+use twilight_gateway::{Event, EventTypeFlags, Shard, StreamExt};
+use twilight_gateway_queue::Queue;
 use twilight_http::Client;
 use twilight_model::application::interaction::application_command::CommandData;
 use twilight_model::application::interaction::message_component::MessageComponentInteractionData;
@@ -847,15 +847,10 @@ impl Runtime {
 }
 
 /// Starts a shard and does not return until the connection closes.
-pub(crate) async fn run_shard(
-    runtime: Arc<Runtime>,
-    token: String,
-    intents: Intents,
-    shard_id: u32,
-    total: u32,
-) {
-    let mut shard = Shard::new(ShardId::new(shard_id, total), token, intents);
-
+pub(crate) async fn run_shard<Q>(runtime: Arc<Runtime>, mut shard: Shard<Q>, shard_id: u32)
+where
+    Q: Queue + Unpin + Send + Sync + 'static,
+{
     // Voice state updates are sent through the shard that owns the guild.
     runtime.voice.register_shard(shard_id, shard.sender());
 

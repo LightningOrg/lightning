@@ -20,7 +20,7 @@ async fn ping(ctx: Context) -> Reply {
 That's it. That command already answers both `/ping` and `!ping`, gets registered
 with Discord, and can be tested without a network connection.
 
-> **Status:** alpha (`0.1.5`). The API may change before `1.0`.
+> **Status:** alpha (`0.1.6`). The API may change before `1.0`.
 > Engine: [twilight](https://twilight.rs) `0.18`.
 
 ---
@@ -97,7 +97,7 @@ cargo run -p examples-basics
 On startup you'll see the banner:
 
 ```
-  Lightning v0.1.5
+  Lightning v0.1.6
   ─────────────────────────────────────
   Bot         Lightning#1234
   Servers     3
@@ -534,12 +534,29 @@ threshold).
 
 ### Sharding
 
-Lightning asks Discord for the recommended shard count and spawns one shard per
-task, all sharing the same state and command registry. To force a value:
+Lightning asks Discord for the recommended shard count, builds a
+`twilight-gateway-queue` queue from the `session_start_limit`, and runs one
+shard per task. Every shard shares the queue, so identifies respect
+`max_concurrency` and the daily session limit instead of bursting at startup.
 
 ```rust
-Lightning::new().shards(4)
+Lightning::new().shards(4) // force a count
 ```
+
+To plug your own queue (tune the identify pacing, or share it with another
+process through a custom `Queue` implementation):
+
+```rust
+use std::time::Duration;
+
+use lightning::twilight_gateway_queue::InMemoryQueue;
+
+Lightning::new().queue(InMemoryQueue::new(1, 1_000, Duration::from_secs(3_600), 1_000))
+```
+
+> Twilight 0.17 removed `ShardManager`; the supported replacement is a shared
+> `Queue` plus `Shard::with_config`, which is exactly what Lightning does.
+> Resume and heartbeats stay inside each `Shard`.
 
 ### Testing
 
@@ -644,7 +661,7 @@ cargo run -p examples-basics
 - [x] Subcommands and groups (`#[subcommand]`).
 - [x] First-class select menus.
 - [x] Receiving voice (transcription) and per-user volume.
-- [ ] Sharding through `ShardManager` and `twilight-gateway-queue` (today: own shards).
+- [x] Sharding through `twilight-gateway-queue` (`ShardManager` was removed in Twilight 0.17).
 - [ ] `lightning dev` with hot reload.
 - [ ] Publishing to crates.io.
 
