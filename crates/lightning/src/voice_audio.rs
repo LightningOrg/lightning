@@ -730,4 +730,86 @@ mod tests {
 
         task.abort();
     }
+
+    fn env_usize(name: &str, default: usize) -> usize {
+        std::env::var(name)
+            .ok()
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(default)
+    }
+
+    fn mib(bytes: usize) -> f64 {
+        bytes as f64 / (1024.0 * 1024.0)
+    }
+
+    /// Measures the VAD buffers retained per active speaker.
+    ///
+    /// The default `maximum_segment` is 15 s, so a continuously speaking user
+    /// oscillates between an empty buffer and ~480 KiB of PCM. This probe skips
+    /// the first cycle and reports the steady-state average and peak.
+    ///
+    /// Run with:
+    ///
+    /// ```text
+    /// LIGHTNING_VOICE_USERS=25 cargo test -p lightning --lib voice_memory_probe -- --ignored --exact --nocapture
+    /// ```
+    #[test]
+    #[ignore = "manual memory probe; run with --ignored --exact --nocapture"]
+    fn voice_memory_probe() {
+        let users = env_usize("LIGHTNING_VOICE_USERS", 10).max(1);
+        let seconds = env_usize("LIGHTNING_VOICE_SECONDS", 15).max(1);
+        let config = SegmenterConfig::default();
+        let warmup = config.maximum_segment.as_secs() as usize + 1;
+
+        let mut segmenter = Segmenter::new(config);
+        let speech = frame(320);
+        let mut samples = Vec::new();
+        let mut peak = 0_usize;
+
+        for index in 0..(warmup + seconds) * 50 {
+            for user_index in 0..users {
+                segmenter.push(
+                    guild(),
+                    Id::new(100 + user_index as u64),
+                    &speech,
+                    16_000,
+                    1,
+                );
+            }
+
+            if index % 50 == 0 && index / 50 >= warmup {
+                let bytes: usize = segmenter
+                    .users
+                    .values()
+                    .map(|state| {
+                        (state.buffer.capacity() + state.pre.capacity())
+                            * std::mem::size_of::<i16>()
+                    })
+                    .sum();
+
+                samples.push(bytes);
+                peak = peak.max(bytes);
+            }
+        }
+
+        let average = samples.iter().copied().sum::<usize>() / samples.len().max(1);
+        let segment_bytes = config.maximum_segment.as_secs_f64() * 16_000.0 * 2.0;
+        let broadcast_queue = (segment_bytes * 64.0) as usize;
+
+        println!("voice_probe users={users} seconds={seconds}");
+        println!(
+            "vad_avg={:.2} MiB ({:.0} KiB/user)",
+            mib(average),
+            average as f64 / 1024.0 / users as f64
+        );
+        println!(
+            "vad_peak={:.2} MiB ({:.0} KiB/user)",
+            mib(peak),
+            peak as f64 / 1024.0 / users as f64
+        );
+        println!(
+            "broadcast_worst_case={:.1} MiB (64 queued segments of 15 s)",
+            mib(broadcast_queue)
+        );
+    }
 }

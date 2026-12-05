@@ -898,6 +898,7 @@ pub(crate) fn tokenize(input: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
+    use std::time::{Duration, Instant};
 
     use lightning_core::command::Command;
     use lightning_core::{StateMap, Subcommand};
@@ -963,5 +964,153 @@ mod tests {
 
         let tokens = vec!["set".to_owned()];
         assert!(runtime.find_prefix_subcommand("config", &tokens).is_none());
+    }
+
+    fn mib(bytes: usize) -> f64 {
+        bytes as f64 / (1024.0 * 1024.0)
+    }
+
+    fn rss() -> usize {
+        memory_stats::memory_stats()
+            .map(|stats| stats.physical_mem)
+            .unwrap_or(0)
+    }
+
+    fn env_usize(name: &str, default: usize) -> usize {
+        std::env::var(name)
+            .ok()
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(default)
+    }
+
+    /// Measures the resident memory of a representative runtime at rest.
+    ///
+    /// This is a manual probe, not a CI assertion: RSS depends on the OS,
+    /// allocator and linked binary. The absolute number includes the test
+    /// binary; compare the deltas between runs of the same binary. Run it with
+    /// different env values:
+    ///
+    /// ```text
+    /// LIGHTNING_MEM_COMMANDS=0   cargo test -p lightning --lib memory_probe -- --ignored --exact --nocapture
+    /// LIGHTNING_MEM_COMMANDS=1000 ...
+    /// LIGHTNING_MEM_STATE_MB=64 ...
+    /// ```
+    #[test]
+    #[ignore = "manual memory probe; run with --ignored --exact --nocapture"]
+    fn memory_probe() {
+        let count = env_usize("LIGHTNING_MEM_COMMANDS", 25);
+        let state_mb = env_usize("LIGHTNING_MEM_STATE_MB", 0);
+        let seconds = env_usize("LIGHTNING_MEM_SECONDS", 5).max(1);
+        let warmup = env_usize("LIGHTNING_MEM_WARMUP_MS", 1_500);
+        let trace = std::env::var("LIGHTNING_MEM_TRACE").is_ok();
+
+        // Real commands use static names from the binary. Leak the generated
+        // names before the baseline so they do not look like registry cost.
+        let names: Vec<&'static str> = (0..count)
+            .map(|index| {
+                Box::leak(format!("memory_probe_{index}").into_boxed_str()) as &'static str
+            })
+            .collect();
+
+        let baseline = rss();
+
+        // Match `runtime_main`: multi-threaded, timers and IO enabled.
+        let executor = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .expect("failed to build the Tokio runtime");
+        let tokio_mem = rss();
+
+        executor.block_on(async {
+            let http = Arc::new(Client::new("memory-probe".to_owned()));
+            let voice = Voice::new(Arc::clone(&http), VoiceStates::new(), 1);
+            let infra = rss();
+
+            let mut state = StateMap::new();
+            if state_mb > 0 {
+                // Write the bytes: a lazily zeroed allocation would not be resident.
+                state.insert(vec![0xAB_u8; state_mb * 1024 * 1024]);
+            }
+
+            let commands: Vec<Command> = names
+                .into_iter()
+                .map(|name| Command::new(name, "Memory probe"))
+                .collect();
+
+            let runtime = Runtime::new(
+                http,
+                RuntimeConfig {
+                    application_id: Id::new(1),
+                    commands,
+                    subcommands: Vec::new(),
+                    components: Vec::new(),
+                    autocompletes: Vec::new(),
+                    prefix: Some("!".to_owned()),
+                    state: Arc::new(state),
+                    middleware: Vec::new(),
+                    shard_total: 1,
+                    voice,
+                },
+            );
+
+            let built = rss();
+            let _ = rss();
+
+            tokio::time::sleep(Duration::from_millis(warmup as u64)).await;
+
+            let mut samples = Vec::new();
+            let deadline = Instant::now() + Duration::from_secs(seconds as u64);
+
+            while Instant::now() < deadline {
+                let sample = rss();
+                if trace {
+                    println!("sample_{}={:.1} MiB", samples.len(), mib(sample));
+                }
+                samples.push(sample);
+                tokio::time::sleep(Duration::from_millis(200)).await;
+            }
+
+            let average = samples.iter().copied().sum::<usize>() / samples.len().max(1);
+            let minimum = samples.iter().copied().min().unwrap_or(0);
+            let maximum = samples.iter().copied().max().unwrap_or(0);
+            let state_bytes = state_mb * 1024 * 1024;
+            let registry = built.saturating_sub(infra + state_bytes);
+
+            println!("memory_probe commands={count} state_mb={state_mb} seconds={seconds}");
+            println!("baseline={:.1} MiB", mib(baseline));
+            println!(
+                "tokio={:.1} MiB (+{:.1} over baseline)",
+                mib(tokio_mem),
+                mib(tokio_mem.saturating_sub(baseline))
+            );
+            println!(
+                "infra={:.1} MiB (+{:.1} over baseline)",
+                mib(infra),
+                mib(infra.saturating_sub(baseline))
+            );
+            println!(
+                "built={:.1} MiB (+{:.1} over infra)",
+                mib(built),
+                mib(built.saturating_sub(infra))
+            );
+            if count > 0 {
+                println!(
+                    "registry={:.2} MiB ({:.1} KiB/command)",
+                    mib(registry),
+                    registry as f64 / 1024.0 / count as f64
+                );
+            } else {
+                println!("registry={:.2} MiB (RSS granularity)", mib(registry));
+            }
+            println!("idle_avg={:.1} MiB", mib(average));
+            println!("idle_min={:.1} MiB", mib(minimum));
+            println!("idle_max={:.1} MiB", mib(maximum));
+            println!(
+                "idle_delta_avg={:.1} MiB (over baseline)",
+                mib(average.saturating_sub(baseline))
+            );
+
+            drop(runtime);
+        });
     }
 }

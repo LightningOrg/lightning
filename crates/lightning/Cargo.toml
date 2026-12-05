@@ -31,3 +31,4 @@ songbird.workspace = true
 [dev-dependencies]
 tokio.workspace = true
 serde_json.workspace = true
+memory-stats.workspace = true
