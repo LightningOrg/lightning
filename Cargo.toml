@@ -4,11 +4,12 @@ members = [
     "crates/lightning-core",
     "crates/lightning-macros",
     "crates/lightning",
+    "crates/lightning-cli",
     "examples/basics",
 ]
 
 [workspace.package]
-version = "0.1.6"
+version = "0.1.7"
 edition = "2024"
 rust-version = "1.85"
 license = "MIT OR Apache-2.0"
@@ -16,9 +17,9 @@ authors = ["A.Sevis"]
 repository = "https://github.com/LightningOrg/lightning"
 
 [workspace.dependencies]
-lightning = { path = "crates/lightning", version = "0.1.6" }
-lightning-core = { path = "crates/lightning-core", version = "0.1.6" }
-lightning-macros = { path = "crates/lightning-macros", version = "0.1.6" }
+lightning = { path = "crates/lightning", version = "0.1.7" }
+lightning-core = { path = "crates/lightning-core", version = "0.1.7" }
+lightning-macros = { path = "crates/lightning-macros", version = "0.1.7" }
 
 twilight-gateway = "0.18"
 twilight-gateway-queue = "0.18"
@@ -37,6 +38,8 @@ dashmap = "6"
 async-trait = "0.1"
 inventory = "0.3"
 memory-stats = "1"
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
 
 syn = { version = "2", features = ["full"] }
 quote = "1"

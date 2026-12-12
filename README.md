@@ -20,7 +20,7 @@ async fn ping(ctx: Context) -> Reply {
 That's it. That command already answers both `/ping` and `!ping`, gets registered
 with Discord, and can be tested without a network connection.
 
-> **Status:** alpha (`0.1.6`). The API may change before `1.0`.
+> **Status:** alpha (`0.1.7`). The API may change before `1.0`.
 > Engine: [twilight](https://twilight.rs) `0.18`.
 
 ---
@@ -37,6 +37,7 @@ with Discord, and can be tested without a network connection.
 | tower-style middleware | ✅ `next.run(ctx)` | ⚠️ hooks | ❌ |
 | Testing without Discord | ✅ `Responder` is a trait | ⚠️ hand-rolled mocks | ❌ |
 | Sharding | ✅ automatic | ✅ | ⚠️ manual |
+| Hot reload | ✅ `lightning dev` | ❌ | ❌ |
 | Voice | ✅ join, play, moderate | ✅ via songbird | ⚠️ via songbird |
 
 Lightning's personality comes from three decisions:
@@ -97,7 +98,7 @@ cargo run -p examples-basics
 On startup you'll see the banner:
 
 ```
-  Lightning v0.1.6
+  Lightning v0.1.7
   ─────────────────────────────────────
   Bot         Lightning#1234
   Servers     3
@@ -558,6 +559,38 @@ Lightning::new().queue(InMemoryQueue::new(1, 1_000, Duration::from_secs(3_600), 
 > `Queue` plus `Shard::with_config`, which is exactly what Lightning does.
 > Resume and heartbeats stay inside each `Shard`.
 
+### Hot reload (`lightning dev`)
+
+Install the CLI from the repository:
+
+```bash
+cargo install --path crates/lightning-cli
+```
+
+Inside your bot project:
+
+```bash
+lightning dev
+```
+
+It watches the project, rebuilds with `cargo build` and restarts the bot when a
+file changes. Build errors keep the watcher alive, so you can fix the code and
+save again. If the bot exits on its own, it waits for the next change instead of
+restarting in a loop.
+
+```bash
+lightning dev --bin my-bot --features dev -- --some-arg
+```
+
+Common options: `--package`, `--bin`, `--release`, `--features`,
+`--manifest-path`, `--watch` (relative to the project root), `--poll`,
+`--debounce` and `--` for bot arguments. See
+[`crates/lightning-cli`](crates/lightning-cli) for the full list.
+
+> **Process restart, not hot patching.** In-memory state is lost and the
+> gateway reconnects. Use `.guild(id)` during development so slash command
+> changes appear immediately instead of waiting for Discord's global cache.
+
 ### Testing
 
 ```rust
@@ -639,7 +672,8 @@ Lightning/
 ├── crates/
 │   ├── lightning-core/    # model, context, extractors, middleware, Reply
 │   ├── lightning-macros/  # #[command], #[event], #[component], #[main], derive
-│   └── lightning/         # runtime: Gateway, HTTP, sharding, registration
+│   ├── lightning/         # runtime: Gateway, HTTP, sharding, registration
+│   └── lightning-cli/     # lightning dev: watcher, rebuild and restart
 ├── examples/
 │   └── basics/            # complete example bot
 ├── ARCHITECTURE.md        # how it works inside and why
@@ -662,7 +696,7 @@ cargo run -p examples-basics
 - [x] First-class select menus.
 - [x] Receiving voice (transcription) and per-user volume.
 - [x] Sharding through `twilight-gateway-queue` (`ShardManager` was removed in Twilight 0.17).
-- [ ] `lightning dev` with hot reload.
+- [x] `lightning dev` with hot reload.
 - [ ] Publishing to crates.io.
 
 ---

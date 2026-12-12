@@ -4,6 +4,26 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.1.7] - 2026-12-12
+
+`lightning dev`.
+
+### Added
+
+- `lightning-cli` crate with the `lightning` binary. `lightning dev` polls the
+  project, runs `cargo build` and restarts the bot on every change.
+- Options: `--package`, `--bin`, `--release`, `--features`,
+  `--no-default-features`, `--manifest-path`, `--watch`, `--poll`, `--debounce`
+  and passthrough arguments after `--`.
+- Build errors keep the watcher alive; the bot starts on the next successful
+  build.
+
+### Notes
+
+- This is process-level hot reload: in-memory state and the gateway session are
+  not preserved. Use `.guild(id)` during development for instant command
+  updates.
+
 ## [0.1.6] - 2026-12-05
 
 Queue-backed sharding.
