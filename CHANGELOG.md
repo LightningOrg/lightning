@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.1.8] - 2026-12-15
+
+Documentation fix.
+
+### Fixed
+
+- `cargo doc --workspace` no longer collides on `target/doc/lightning` on
+  Linux: the `lightning` CLI binary is excluded from rustdoc (`doc = false`)
+  because its name matches the `lightning` library. This keeps
+  `RUSTDOCFLAGS=-D warnings` green.
+
 ## [0.1.7] - 2026-12-12
 
 `lightning dev`.

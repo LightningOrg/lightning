@@ -846,7 +846,7 @@ dependencies = [
 
 [[package]]
 name = "examples-basics"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "lightning",
  "tokio",
@@ -1949,7 +1949,7 @@ dependencies = [
 
 [[package]]
 name = "lightning"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "async-trait",
  "dashmap",
@@ -1972,7 +1972,7 @@ dependencies = [
 
 [[package]]
 name = "lightning-cli"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "anyhow",
  "clap",
@@ -1981,7 +1981,7 @@ dependencies = [
 
 [[package]]
 name = "lightning-core"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "async-trait",
  "dashmap",
@@ -1994,7 +1994,7 @@ dependencies = [
 
 [[package]]
 name = "lightning-macros"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "proc-macro2",
  "quote",

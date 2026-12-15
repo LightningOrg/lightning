@@ -11,6 +11,9 @@ repository.workspace = true
 [[bin]]
 name = "lightning"
 path = "src/main.rs"
+# The bin shares its name with the `lightning` library, so rustdoc would
+# write both to target/doc/lightning. The CLI is documented in its README.
+doc = false
 
 [dependencies]
 anyhow.workspace = true
