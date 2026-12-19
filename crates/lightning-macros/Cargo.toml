@@ -1,5 +1,5 @@
 [package]
-name = "lightning-macros"
+name = "lightning-discord-macros"
 description = "Lightning macros: #[command], #[event], #[component], #[main] and derive(CommandArgs)."
 version.workspace = true
 edition.workspace = true
@@ -7,8 +7,10 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
+readme = "../../README.md"
 
 [lib]
+name = "lightning_macros"
 proc-macro = true
 
 [dependencies]

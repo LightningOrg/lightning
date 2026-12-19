@@ -1,5 +1,5 @@
 [package]
-name = "lightning"
+name = "lightning-discord"
 description = "A Rust framework for building Discord bots: fast, typed and boilerplate-free."
 version.workspace = true
 edition.workspace = true
@@ -7,6 +7,10 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
+readme = "../../README.md"
+
+[lib]
+name = "lightning"
 
 [dependencies]
 lightning-core.workspace = true

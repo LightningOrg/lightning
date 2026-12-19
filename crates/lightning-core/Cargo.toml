@@ -1,5 +1,5 @@
 [package]
-name = "lightning-core"
+name = "lightning-discord-core"
 description = "Agnostic core for Lightning: commands, context, extractors, middleware and replies."
 version.workspace = true
 edition.workspace = true
@@ -7,6 +7,10 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
+readme = "../../README.md"
+
+[lib]
+name = "lightning_core"
 
 [dependencies]
 twilight-model.workspace = true

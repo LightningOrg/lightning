@@ -3,6 +3,11 @@
 This document explains how the framework is put together and why. If you are
 here to work on the code, start here.
 
+The published packages are `lightning-discord`, `lightning-discord-core` and
+`lightning-discord-macros`; their Rust crate names are `lightning`,
+`lightning_core` and `lightning_macros`, so imports and macro paths stay the
+same.
+
 ## The three crates
 
 ```

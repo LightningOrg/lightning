@@ -4,6 +4,24 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.0.0] - 2026-12-19
+
+Published on crates.io.
+
+### Changed
+
+- Published package names: `lightning-discord`, `lightning-discord-core`,
+  `lightning-discord-macros` and `lightning-discord-cli`. The Rust crate names
+  remain `lightning`, `lightning_core` and `lightning_macros`, and the CLI
+  binary remains `lightning`, so existing imports and macros do not change.
+- Add the framework with `lightning-discord = "1.0"`; install the CLI with
+  `cargo install lightning-discord-cli`.
+
+### Notes
+
+- The `lightning` and `lightning-macros` names were already taken on
+  crates.io, so this release publishes under the `lightning-discord-*` prefix.
+
 ## [0.1.8] - 2026-12-15
 
 Documentation fix.

@@ -1,5 +1,5 @@
 [package]
-name = "lightning-cli"
+name = "lightning-discord-cli"
 description = "Development tools for Lightning Discord bots."
 version.workspace = true
 edition.workspace = true
@@ -7,6 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
+readme = "README.md"
 
 [[bin]]
 name = "lightning"

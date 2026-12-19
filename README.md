@@ -20,7 +20,7 @@ async fn ping(ctx: Context) -> Reply {
 That's it. That command already answers both `/ping` and `!ping`, gets registered
 with Discord, and can be tested without a network connection.
 
-> **Status:** alpha (`0.1.8`). The API may change before `1.0`.
+> **Status:** 1.0.0. The API follows semantic versioning.
 > Engine: [twilight](https://twilight.rs) `0.18`.
 
 ---
@@ -53,14 +53,18 @@ Lightning's personality comes from three decisions:
 
 ## Installation
 
-Lightning is not on crates.io yet. Use the workspace as a path dependency:
+Lightning is published on crates.io as **`lightning-discord`**. It exposes the
+`lightning` crate name, so the code examples below do not change:
 
 ```toml
 # Cargo.toml
 [dependencies]
-lightning = { path = "../Lightning/crates/lightning" }
+lightning-discord = "1.0"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
+
+Contributors working inside this repository can still use the path dependency
+`lightning = { path = "crates/lightning" }`.
 
 Rust **1.85+** (edition 2024). Voice playback builds libopus from source, so you
 also need **CMake** and a C compiler (`winget install Kitware.CMake` on Windows,
@@ -98,7 +102,7 @@ cargo run -p examples-basics
 On startup you'll see the banner:
 
 ```
-  Lightning v0.1.8
+  Lightning v1.0.0
   ─────────────────────────────────────
   Bot         Lightning#1234
   Servers     3
@@ -561,7 +565,13 @@ Lightning::new().queue(InMemoryQueue::new(1, 1_000, Duration::from_secs(3_600), 
 
 ### Hot reload (`lightning dev`)
 
-Install the CLI from the repository:
+Install the CLI from crates.io:
+
+```bash
+cargo install lightning-discord-cli
+```
+
+Or from this repository:
 
 ```bash
 cargo install --path crates/lightning-cli
@@ -670,10 +680,10 @@ Handlers are registered automatically with `inventory`; you never list them.
 ```
 Lightning/
 ├── crates/
-│   ├── lightning-core/    # model, context, extractors, middleware, Reply
-│   ├── lightning-macros/  # #[command], #[event], #[component], #[main], derive
-│   ├── lightning/         # runtime: Gateway, HTTP, sharding, registration
-│   └── lightning-cli/     # lightning dev: watcher, rebuild and restart
+│   ├── lightning-core/    # package lightning-discord-core
+│   ├── lightning-macros/  # package lightning-discord-macros
+│   ├── lightning/         # package lightning-discord; crate name lightning
+│   └── lightning-cli/     # package lightning-discord-cli; binary lightning
 ├── examples/
 │   └── basics/            # complete example bot
 ├── ARCHITECTURE.md        # how it works inside and why
@@ -697,7 +707,7 @@ cargo run -p examples-basics
 - [x] Receiving voice (transcription) and per-user volume.
 - [x] Sharding through `twilight-gateway-queue` (`ShardManager` was removed in Twilight 0.17).
 - [x] `lightning dev` with hot reload.
-- [ ] Publishing to crates.io.
+- [x] Publishing to crates.io (`lightning-discord`, `lightning-discord-core`, `lightning-discord-macros`, `lightning-discord-cli`).
 
 ---
 

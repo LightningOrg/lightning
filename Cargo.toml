@@ -9,7 +9,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.8"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.85"
 license = "MIT OR Apache-2.0"
@@ -17,9 +17,9 @@ authors = ["A.Sevis"]
 repository = "https://github.com/LightningOrg/lightning"
 
 [workspace.dependencies]
-lightning = { path = "crates/lightning", version = "0.1.8" }
-lightning-core = { path = "crates/lightning-core", version = "0.1.8" }
-lightning-macros = { path = "crates/lightning-macros", version = "0.1.8" }
+lightning = { package = "lightning-discord", path = "crates/lightning", version = "1.0.0" }
+lightning-core = { package = "lightning-discord-core", path = "crates/lightning-core", version = "1.0.0" }
+lightning-macros = { package = "lightning-discord-macros", path = "crates/lightning-macros", version = "1.0.0" }
 
 twilight-gateway = "0.18"
 twilight-gateway-queue = "0.18"

@@ -1,8 +1,14 @@
-# lightning-cli
+# lightning-discord-cli
 
 Development tools for [Lightning](https://github.com/LightningOrg/lightning) bots.
 
 ## Install
+
+From crates.io:
+
+```bash
+cargo install lightning-discord-cli
+```
 
 From the repository:
 
@@ -10,7 +16,7 @@ From the repository:
 cargo install --path crates/lightning-cli
 ```
 
-This installs a `lightning` binary.
+Both install a `lightning` binary.
 
 ## `lightning dev`
 
